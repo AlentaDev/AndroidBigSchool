@@ -67,7 +67,8 @@ class CharacterViewModel(
                         currentPage = result.data.currentPage,
                         totalPages = result.data.totalPages,
                         isLoadingMore = false,
-                        hasMorePages = result.data.hasMore
+                        hasMorePages = result.data.hasMore,
+                        searchQuery = currentState.searchQuery
                     )
                 }
                 is Result.Error -> {
@@ -77,6 +78,10 @@ class CharacterViewModel(
                 }
             }
         }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _uiState.value = _uiState.value.copy(searchQuery = query)
     }
 
     private suspend fun handleError(error: AppError) {

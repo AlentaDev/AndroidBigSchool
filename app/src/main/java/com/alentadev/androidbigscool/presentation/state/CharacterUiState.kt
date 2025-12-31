@@ -9,6 +9,7 @@ data class CharacterUiState(
     val currentPage: Int = 1,
     val totalPages: Int = 0,
     val isLoadingMore: Boolean = false,
-    val hasMorePages: Boolean = true
+    val hasMorePages: Boolean = true,
+    val searchQuery: String = ""
 )
 
