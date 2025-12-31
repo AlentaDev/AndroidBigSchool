@@ -8,7 +8,7 @@ data class Character(
     val name: String,
     val occupation: String?,
     val age: Int?,
-    val gender: String?,
+    val gender: Gender = Gender.UNKNOWN,
     val birthdate: String?,
     val status: String?,
     val portraitUrl: String?,

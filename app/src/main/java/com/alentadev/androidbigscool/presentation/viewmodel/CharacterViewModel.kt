@@ -3,6 +3,7 @@ package com.alentadev.androidbigscool.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alentadev.androidbigscool.domain.error.AppError
+import com.alentadev.androidbigscool.domain.model.Gender
 import com.alentadev.androidbigscool.domain.repository.CharacterRepository
 import com.alentadev.androidbigscool.domain.result.Result
 import com.alentadev.androidbigscool.presentation.state.CharacterUiEvent
@@ -68,7 +69,8 @@ class CharacterViewModel(
                         totalPages = result.data.totalPages,
                         isLoadingMore = false,
                         hasMorePages = result.data.hasMore,
-                        searchQuery = currentState.searchQuery
+                        searchQuery = currentState.searchQuery,
+                        selectedGender = currentState.selectedGender
                     )
                 }
                 is Result.Error -> {
@@ -82,6 +84,10 @@ class CharacterViewModel(
 
     fun onSearchQueryChange(query: String) {
         _uiState.value = _uiState.value.copy(searchQuery = query)
+    }
+
+    fun onGenderSelected(gender: Gender?) {
+        _uiState.value = _uiState.value.copy(selectedGender = gender)
     }
 
     private suspend fun handleError(error: AppError) {

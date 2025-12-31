@@ -1,0 +1,96 @@
+package com.alentadev.androidbigscool.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.alentadev.androidbigscool.domain.model.Gender
+
+/**
+ * Composable que muestra chips de filtrado por género.
+ *
+ * @param selectedGender El género seleccionado actualmente (null para "Todos")
+ * @param onGenderSelected Callback que se ejecuta cuando se selecciona un género
+ * @param modifier Modificador externo
+ */
+@Composable
+fun GenderFilterChips(
+    selectedGender: Gender?,
+    onGenderSelected: (Gender?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Color Simpson (amarillo)
+    val simpsonYellow = Color(0xFFFDD835)
+
+    Row(
+        modifier = modifier
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Chip "Todos"
+        GenderChip(
+            label = "Todos",
+            isSelected = selectedGender == null,
+            onClick = { onGenderSelected(null) },
+            selectedColor = simpsonYellow
+        )
+
+        // Chip "Hombre"
+        GenderChip(
+            label = "Hombre",
+            isSelected = selectedGender == Gender.MALE,
+            onClick = { onGenderSelected(Gender.MALE) },
+            selectedColor = simpsonYellow
+        )
+
+        // Chip "Mujer"
+        GenderChip(
+            label = "Mujer",
+            isSelected = selectedGender == Gender.FEMALE,
+            onClick = { onGenderSelected(Gender.FEMALE) },
+            selectedColor = simpsonYellow
+        )
+    }
+}
+
+/**
+ * Chip individual de filtro.
+ *
+ * @param label El texto del chip
+ * @param isSelected Si está seleccionado
+ * @param onClick Callback al hacer click
+ * @param selectedColor Color cuando está seleccionado
+ */
+@Composable
+private fun GenderChip(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    selectedColor: Color = Color(0xFFFDD835)
+) {
+    val backgroundColor = if (isSelected) selectedColor else Color.White
+    val textColor = Color.Black
+
+    Text(
+        text = label,
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(backgroundColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = textColor
+    )
+}
+
