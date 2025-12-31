@@ -81,12 +81,15 @@ fun CharacterListItem(
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(photoUrl)
                         .crossfade(true)
+                        .error(android.R.drawable.ic_menu_report_image)
+                        .placeholder(android.R.drawable.ic_menu_gallery)
                         .build(),
                     contentDescription = "Foto de $name",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(80.dp)
                         .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                 )
 
                 // 2. Información (Nombre, Afiliación, Rol)

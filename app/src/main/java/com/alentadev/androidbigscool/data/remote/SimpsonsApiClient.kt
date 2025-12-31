@@ -1,6 +1,5 @@
 package com.alentadev.androidbigscool.data.remote
 
-import com.alentadev.androidbigscool.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -22,7 +21,7 @@ object SimpsonsApiClient {
 
     private fun buildOkHttp(): OkHttpClient {
         val logging = HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
+            level = HttpLoggingInterceptor.Level.BODY
         }
 
         return OkHttpClient.Builder()
@@ -33,4 +32,3 @@ object SimpsonsApiClient {
             .build()
     }
 }
-

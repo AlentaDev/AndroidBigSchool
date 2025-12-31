@@ -4,7 +4,11 @@ import com.alentadev.androidbigscool.domain.model.Character
 
 data class CharacterUiState(
     val isLoading: Boolean = false,
-    val character: Character? = null,
-    val errorMessage: String? = null
+    val characters: List<Character> = emptyList(),
+    val errorMessage: String? = null,
+    val currentPage: Int = 1,
+    val totalPages: Int = 0,
+    val isLoadingMore: Boolean = false,
+    val hasMorePages: Boolean = true
 )
 
