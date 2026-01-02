@@ -60,6 +60,14 @@ fun GenderFilterChips(
             onClick = { onGenderSelected(Gender.FEMALE) },
             selectedColor = simpsonYellow
         )
+
+        // Chip "Desconocido"
+        GenderChip(
+            label = "Desconocido",
+            isSelected = selectedGender == Gender.UNKNOWN,
+            onClick = { onGenderSelected(Gender.UNKNOWN) },
+            selectedColor = simpsonYellow
+        )
     }
 }
 

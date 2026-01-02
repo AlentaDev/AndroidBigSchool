@@ -1,5 +1,13 @@
 package com.alentadev.androidbigscool.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
@@ -66,18 +75,22 @@ fun CharacterScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
-            when {
-                uiState.value.isLoading -> {
-                    LoadingState()
-                }
-                uiState.value.errorMessage != null -> {
-                    ErrorState(
+            Crossfade(
+                targetState = when {
+                    uiState.value.isLoading -> "loading"
+                    uiState.value.errorMessage != null -> "error"
+                    uiState.value.characters.isNotEmpty() -> "success"
+                    else -> "empty"
+                },
+                label = "character_screen_state"
+            ) { state ->
+                when (state) {
+                    "loading" -> LoadingState()
+                    "error" -> ErrorState(
                         message = uiState.value.errorMessage!!,
                         onRetry = { viewModel.loadCharacters() }
                     )
-                }
-                uiState.value.characters.isNotEmpty() -> {
-                    SuccessState(
+                    "success" -> SuccessState(
                         characters = uiState.value.characters,
                         isLoadingMore = uiState.value.isLoadingMore,
                         searchQuery = uiState.value.searchQuery,
@@ -86,9 +99,7 @@ fun CharacterScreen(
                         onGenderSelected = { viewModel.onGenderSelected(it) },
                         onLoadMore = { viewModel.loadMoreCharacters() }
                     )
-                }
-                else -> {
-                    Text("No hay datos disponibles")
+                    else -> Text("No hay datos disponibles")
                 }
             }
         }
@@ -135,6 +146,9 @@ private fun SuccessState(
     // Estado para el personaje seleccionado
     var selectedCharacter by remember { mutableStateOf<Character?>(null) }
 
+    // Estado del scroll para mantener la posición
+    val listState = rememberLazyListState()
+
     // Filtrar personajes según búsqueda y género
     val filteredCharacters = remember(characters, searchQuery, selectedGender) {
         var result = characters
@@ -158,7 +172,11 @@ private fun SuccessState(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .animateContentSize(animationSpec = tween(300))
+        ) {
             // Barra de búsqueda al principio
             AppSearchBar(
                 query = searchQuery,
@@ -173,26 +191,47 @@ private fun SuccessState(
                 onGenderSelected = onGenderSelected
             )
 
-            // Lista de personajes filtrados
-            if (filteredCharacters.isEmpty() && searchQuery.isNotBlank()) {
-                // Mensaje cuando no hay resultados de búsqueda
+            // Lista de personajes filtrados o mensaje de no resultados
+            if (filteredCharacters.isEmpty()) {
+                // Mensaje cuando no hay resultados
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val message = when {
+                        searchQuery.isNotBlank() -> "No se encontraron personajes con \"$searchQuery\""
+                        selectedGender != null -> {
+                            val genderText = when (selectedGender) {
+                                Gender.MALE -> "hombres"
+                                Gender.FEMALE -> "mujeres"
+                                Gender.UNKNOWN -> "género desconocido"
+                            }
+                            if (isLoadingMore) {
+                                "Buscando más $genderText..."
+                            } else {
+                                "No se encontraron personajes: $genderText"
+                            }
+                        }
+                        else -> "No hay personajes disponibles"
+                    }
+
                     Text(
-                        text = "No se encontraron personajes con \"$searchQuery\"",
+                        text = message,
                         style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
                         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
                 LazyColumn(
+                    state = listState,  // Mantener estado del scroll
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filteredCharacters.size) { index ->
+                    items(
+                        count = filteredCharacters.size,
+                        key = { index -> filteredCharacters[index].id }
+                    ) { index ->
                         val character = filteredCharacters[index]
                         val name = character.name
                         val role = character.occupation ?: "Sin ocupación"
@@ -205,22 +244,25 @@ private fun SuccessState(
                             photoUrl = photoUrl,
                             catchPhrase = catchPhrase,
                             affiliation = null,
-                            onClick = { selectedCharacter = character }  // ✅ Guardar personaje seleccionado
+                            onClick = { selectedCharacter = character },
+                            modifier = Modifier.animateItem()
                         )
 
-                        // Detectar cuando estamos cerca del final (últimos 3 items)
-                        // Solo cargar más si no estamos filtrando
-                        if (searchQuery.isBlank() &&
-                            index >= filteredCharacters.size - 3 &&
-                            !isLoadingMore) {
+                        // Detectar cuando estamos cerca del final de los personajes filtrados
+                        // O cuando estamos cerca del final de todos los personajes cargados
+                        val isNearEndOfFiltered = index >= filteredCharacters.size - 3
+                        val isNearEndOfAll = characters.isNotEmpty() &&
+                                           character.id >= characters[characters.size - 3].id
+
+                        if ((isNearEndOfFiltered || isNearEndOfAll) && !isLoadingMore) {
                             LaunchedEffect(Unit) {
                                 onLoadMore()
                             }
                         }
                     }
 
-                    // Mostrar indicador de carga al final (solo si no estamos filtrando)
-                    if (isLoadingMore && searchQuery.isBlank()) {
+                    // Mostrar indicador de carga al final cuando está cargando más páginas
+                    if (isLoadingMore) {
                         item {
                             Box(
                                 modifier = Modifier
@@ -236,14 +278,23 @@ private fun SuccessState(
             }
         }
 
-        // ✅ Mostrar Toast con frase aleatoria cuando se selecciona un personaje
-        if (selectedCharacter != null) {
-            CharacterQuoteToast(
-                character = selectedCharacter!!,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+        // AnimatedVisibility para el Toast con frase aleatoria
+        AnimatedVisibility(
+            visible = selectedCharacter != null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+        ) {
+            selectedCharacter?.let { character ->
+                CharacterQuoteToast(
+                    character = character,
+                    modifier = Modifier
+                )
+            }
+        }
 
-            // ✅ Cerrar Toast después de 3 segundos
+        // Cerrar Toast después de 3 segundos
+        if (selectedCharacter != null) {
             LaunchedEffect(selectedCharacter) {
                 kotlinx.coroutines.delay(3000)
                 selectedCharacter = null

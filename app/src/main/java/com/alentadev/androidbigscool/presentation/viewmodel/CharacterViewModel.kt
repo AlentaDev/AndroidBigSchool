@@ -58,28 +58,79 @@ class CharacterViewModel(
         _uiState.value = currentState.copy(isLoadingMore = true)
 
         viewModelScope.launch {
-            val nextPage = currentState.currentPage + 1
-            when (val result = repository.getCharacters(page = nextPage)) {
-                is Result.Success -> {
-                    _uiState.value = CharacterUiState(
-                        isLoading = false,
-                        characters = currentState.characters + result.data.characters,
-                        errorMessage = null,
-                        currentPage = result.data.currentPage,
-                        totalPages = result.data.totalPages,
-                        isLoadingMore = false,
-                        hasMorePages = result.data.hasMore,
-                        searchQuery = currentState.searchQuery,
-                        selectedGender = currentState.selectedGender
-                    )
-                }
-                is Result.Error -> {
-                    _uiState.value = currentState.copy(isLoadingMore = false)
-                    val message = getErrorMessage(result.error)
-                    _uiEvent.emit(CharacterUiEvent.ShowSnackbar(message))
+            loadPagesUntilFilterMatch(currentState)
+        }
+    }
+
+    /**
+     * Carga páginas recursivamente hasta encontrar personajes que coincidan con el filtro actual
+     * o hasta que no haya más páginas disponibles.
+     */
+    private suspend fun loadPagesUntilFilterMatch(currentState: CharacterUiState) {
+        val nextPage = currentState.currentPage + 1
+
+        when (val result = repository.getCharacters(page = nextPage)) {
+            is Result.Success -> {
+                val newCharacters = currentState.characters + result.data.characters
+                val newState = CharacterUiState(
+                    isLoading = false,
+                    characters = newCharacters,
+                    errorMessage = null,
+                    currentPage = result.data.currentPage,
+                    totalPages = result.data.totalPages,
+                    isLoadingMore = true, // Mantener en true por si necesitamos cargar más
+                    hasMorePages = result.data.hasMore,
+                    searchQuery = currentState.searchQuery,
+                    selectedGender = currentState.selectedGender
+                )
+
+                // Verificar si hay personajes nuevos que coincidan con el filtro actual
+                val hasMatchingCharacters = checkIfNewCharactersMatchFilter(
+                    newCharacters = result.data.characters,
+                    selectedGender = currentState.selectedGender,
+                    searchQuery = currentState.searchQuery
+                )
+
+                // Si no hay coincidencias y todavía hay más páginas, cargar la siguiente
+                if (!hasMatchingCharacters && result.data.hasMore) {
+                    _uiState.value = newState
+                    loadPagesUntilFilterMatch(newState)
+                } else {
+                    // Ya encontramos coincidencias o no hay más páginas
+                    _uiState.value = newState.copy(isLoadingMore = false)
                 }
             }
+            is Result.Error -> {
+                _uiState.value = currentState.copy(isLoadingMore = false)
+                val message = getErrorMessage(result.error)
+                _uiEvent.emit(CharacterUiEvent.ShowSnackbar(message))
+            }
         }
+    }
+
+    /**
+     * Verifica si los nuevos personajes cargados coinciden con el filtro actual.
+     */
+    private fun checkIfNewCharactersMatchFilter(
+        newCharacters: List<com.alentadev.androidbigscool.domain.model.Character>,
+        selectedGender: Gender?,
+        searchQuery: String
+    ): Boolean {
+        var filteredCharacters = newCharacters
+
+        // Aplicar filtro de género si existe
+        if (selectedGender != null) {
+            filteredCharacters = filteredCharacters.filter { it.gender == selectedGender }
+        }
+
+        // Aplicar filtro de búsqueda si existe
+        if (searchQuery.isNotBlank()) {
+            filteredCharacters = filteredCharacters.filter {
+                it.name.contains(searchQuery.trim(), ignoreCase = true)
+            }
+        }
+
+        return filteredCharacters.isNotEmpty()
     }
 
     fun onSearchQueryChange(query: String) {

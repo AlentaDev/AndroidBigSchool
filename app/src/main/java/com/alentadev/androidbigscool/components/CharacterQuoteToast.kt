@@ -12,6 +12,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,8 +38,10 @@ fun CharacterQuoteToast(
     character: Character,
     modifier: Modifier = Modifier
 ) {
-    // Seleccionar una frase aleatoria
-    val randomPhrase = character.phrases.randomOrNull()
+    // Seleccionar una frase aleatoria cada vez que cambia el personaje
+    val randomPhrase = remember(character.id) {
+        character.phrases.randomOrNull()
+    }
 
     Card(
         modifier = modifier
@@ -81,17 +84,19 @@ fun CharacterQuoteToast(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Frase aleatoria
-            if (randomPhrase != null) {
-                Text(
-                    text = "\"$randomPhrase\"",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontStyle = FontStyle.Italic,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            // Frase aleatoria o mensaje genérico
+            Text(
+                text = if (randomPhrase != null) {
+                    "\"$randomPhrase\""
+                } else {
+                    "Este personaje no tiene frases célebres"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = if (randomPhrase != null) FontStyle.Italic else FontStyle.Normal,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
