@@ -49,16 +49,30 @@ class CharacterViewModel(
         }
     }
 
+    fun retryLoadMore() {
+        val currentState = _uiState.value
+
+        // No cargar si ya está cargando o no hay más páginas
+        if (currentState.isLoadingMore || !currentState.hasMorePages) return
+
+        // Limpiar el mensaje de error antes de reintentar
+        _uiState.value = currentState.copy(isLoadingMore = true, errorMessage = null)
+
+        viewModelScope.launch {
+            loadPagesUntilFilterMatch(currentState.copy(isLoadingMore = true, errorMessage = null))
+        }
+    }
+
     fun loadMoreCharacters() {
         val currentState = _uiState.value
 
         // No cargar si ya está cargando o no hay más páginas
         if (currentState.isLoadingMore || !currentState.hasMorePages) return
 
-        _uiState.value = currentState.copy(isLoadingMore = true)
+        _uiState.value = currentState.copy(isLoadingMore = true, errorMessage = null)
 
         viewModelScope.launch {
-            loadPagesUntilFilterMatch(currentState)
+            loadPagesUntilFilterMatch(currentState.copy(errorMessage = null))
         }
     }
 
@@ -101,8 +115,11 @@ class CharacterViewModel(
                 }
             }
             is Result.Error -> {
-                _uiState.value = currentState.copy(isLoadingMore = false)
                 val message = getErrorMessage(result.error)
+                _uiState.value = currentState.copy(
+                    isLoadingMore = false,
+                    errorMessage = message
+                )
                 _uiEvent.emit(CharacterUiEvent.ShowSnackbar(message))
             }
         }

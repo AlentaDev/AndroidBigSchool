@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -39,7 +38,9 @@ import com.alentadev.androidbigscool.components.AppSearchBar
 import com.alentadev.androidbigscool.components.CharacterListItem
 import com.alentadev.androidbigscool.components.CharacterQuoteToast
 import com.alentadev.androidbigscool.components.GenderFilterChips
-import com.alentadev.androidbigscool.domain.model.Character
+import com.alentadev.androidbigscool.components.NoConnectionErrorCard
+import com.alentadev.androidbigscool.components.NoResultsCard
+import com.alentadev.androidbigscool.domain.model.Character as CharacterModel
 import com.alentadev.androidbigscool.domain.model.Gender
 import com.alentadev.androidbigscool.presentation.state.CharacterUiEvent
 import com.alentadev.androidbigscool.presentation.viewmodel.CharacterViewModel
@@ -77,19 +78,14 @@ fun CharacterScreen(
         ) {
             Crossfade(
                 targetState = when {
-                    uiState.value.isLoading -> "loading"
-                    uiState.value.errorMessage != null -> "error"
-                    uiState.value.characters.isNotEmpty() -> "success"
+                    uiState.value.isLoading && uiState.value.characters.isEmpty() -> "loading"
+                    uiState.value.characters.isNotEmpty() || (uiState.value.errorMessage != null && uiState.value.characters.isEmpty()) -> "success"
                     else -> "empty"
                 },
                 label = "character_screen_state"
             ) { state ->
                 when (state) {
                     "loading" -> LoadingState()
-                    "error" -> ErrorState(
-                        message = uiState.value.errorMessage!!,
-                        onRetry = { viewModel.loadCharacters() }
-                    )
                     "success" -> SuccessState(
                         characters = uiState.value.characters,
                         isLoadingMore = uiState.value.isLoadingMore,
@@ -97,7 +93,15 @@ fun CharacterScreen(
                         selectedGender = uiState.value.selectedGender,
                         onSearchQueryChange = { viewModel.onSearchQueryChange(it) },
                         onGenderSelected = { viewModel.onGenderSelected(it) },
-                        onLoadMore = { viewModel.loadMoreCharacters() }
+                        onLoadMore = { viewModel.loadMoreCharacters() },
+                        errorMessage = uiState.value.errorMessage,
+                        onRetry = {
+                            if (uiState.value.characters.isEmpty()) {
+                                viewModel.loadCharacters()
+                            } else {
+                                viewModel.retryLoadMore()
+                            }
+                        }
                     )
                     else -> Text("No hay datos disponibles")
                 }
@@ -112,60 +116,31 @@ private fun LoadingState() {
 }
 
 @Composable
-private fun ErrorState(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(text = message)
-        Button(
-            onClick = onRetry,
-            modifier = Modifier.padding(top = 16.dp)
-        ) {
-            Text("Reintentar")
-        }
-    }
-}
-
-@Composable
 private fun SuccessState(
-    characters: List<Character>,
+    characters: List<CharacterModel>,
     isLoadingMore: Boolean,
     searchQuery: String,
     selectedGender: Gender?,
     onSearchQueryChange: (String) -> Unit,
     onGenderSelected: (Gender?) -> Unit,
     onLoadMore: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    errorMessage: String? = null,
+    onRetry: () -> Unit = {}
 ) {
-    // Estado para el personaje seleccionado
-    var selectedCharacter by remember { mutableStateOf<Character?>(null) }
-
-    // Estado del scroll para mantener la posición
+    var selectedCharacter by remember { mutableStateOf<CharacterModel?>(null) }
     val listState = rememberLazyListState()
 
-    // Filtrar personajes según búsqueda y género
     val filteredCharacters = remember(characters, searchQuery, selectedGender) {
         var result = characters
 
-        // Aplicar filtro de género
         if (selectedGender != null) {
-            result = result.filter { character ->
-                character.gender == selectedGender
-            }
+            result = result.filter { it.gender == selectedGender }
         }
 
-        // Aplicar filtro de búsqueda
         if (searchQuery.isNotBlank()) {
             val query = searchQuery.trim()
-            result = result.filter { character ->
-                character.name.contains(query, ignoreCase = true)
-            }
+            result = result.filter { it.name.contains(query, ignoreCase = true) }
         }
 
         result
@@ -177,7 +152,6 @@ private fun SuccessState(
                 .fillMaxSize()
                 .animateContentSize(animationSpec = tween(300))
         ) {
-            // Barra de búsqueda al principio
             AppSearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
@@ -185,49 +159,28 @@ private fun SuccessState(
                 placeholder = "Buscar por nombre..."
             )
 
-            // Chips de filtro por género
             GenderFilterChips(
                 selectedGender = selectedGender,
                 onGenderSelected = onGenderSelected
             )
 
-            // Lista de personajes filtrados o mensaje de no resultados
-            if (filteredCharacters.isEmpty()) {
-                // Mensaje cuando no hay resultados
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val message = when {
-                        searchQuery.isNotBlank() -> "No se encontraron personajes con \"$searchQuery\""
-                        selectedGender != null -> {
-                            val genderText = when (selectedGender) {
-                                Gender.MALE -> "hombres"
-                                Gender.FEMALE -> "mujeres"
-                                Gender.UNKNOWN -> "género desconocido"
-                            }
-                            if (isLoadingMore) {
-                                "Buscando más $genderText..."
-                            } else {
-                                "No se encontraron personajes: $genderText"
-                            }
-                        }
-                        else -> "No hay personajes disponibles"
-                    }
-
-                    Text(
-                        text = message,
-                        style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
+            // Si hay personajes filtrados o hay error inicial, mostrar la lista
+            if (filteredCharacters.isNotEmpty() || (filteredCharacters.isEmpty() && errorMessage != null && searchQuery.isBlank() && selectedGender == null)) {
                 LazyColumn(
-                    state = listState,  // Mantener estado del scroll
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Si no hay personajes pero hay error inicial, mostrar el card al inicio
+                    if (filteredCharacters.isEmpty() && errorMessage != null) {
+                        item {
+                            NoConnectionErrorCard(
+                                onRetry = onRetry
+                            )
+                        }
+                    }
+
                     items(
                         count = filteredCharacters.size,
                         key = { index -> filteredCharacters[index].id }
@@ -248,8 +201,6 @@ private fun SuccessState(
                             modifier = Modifier.animateItem()
                         )
 
-                        // Detectar cuando estamos cerca del final de los personajes filtrados
-                        // O cuando estamos cerca del final de todos los personajes cargados
                         val isNearEndOfFiltered = index >= filteredCharacters.size - 3
                         val isNearEndOfAll = characters.isNotEmpty() &&
                                            character.id >= characters[characters.size - 3].id
@@ -261,8 +212,16 @@ private fun SuccessState(
                         }
                     }
 
-                    // Mostrar indicador de carga al final cuando está cargando más páginas
-                    if (isLoadingMore) {
+                    // Mostrar card de error al final si hay personajes y hay error durante paginación
+                    if (filteredCharacters.isNotEmpty() && errorMessage != null) {
+                        item {
+                            NoConnectionErrorCard(
+                                onRetry = onRetry
+                            )
+                        }
+                    }
+
+                    if (isLoadingMore && errorMessage == null) {
                         item {
                             Box(
                                 modifier = Modifier
@@ -275,10 +234,23 @@ private fun SuccessState(
                         }
                     }
                 }
+            } else if (filteredCharacters.isEmpty()) {
+                // Mostrar card bonito cuando hay búsqueda o filtro activo sin resultados
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    NoResultsCard(
+                        onClearSearch = {
+                            onSearchQueryChange("")
+                            onGenderSelected(null)
+                        },
+                        searchQuery = searchQuery
+                    )
+                }
             }
         }
 
-        // AnimatedVisibility para el Toast con frase aleatoria
         AnimatedVisibility(
             visible = selectedCharacter != null,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -293,7 +265,6 @@ private fun SuccessState(
             }
         }
 
-        // Cerrar Toast después de 3 segundos
         if (selectedCharacter != null) {
             LaunchedEffect(selectedCharacter) {
                 kotlinx.coroutines.delay(3000)
@@ -318,22 +289,11 @@ private fun CharacterScreenLoadingPreview() {
 
 @Preview(showBackground = true)
 @Composable
-private fun CharacterScreenErrorPreview() {
-    AndroidBigSchoolTheme {
-        ErrorState(
-            message = "Sin conexión a internet",
-            onRetry = {}
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
 private fun CharacterScreenSuccessPreview() {
     AndroidBigSchoolTheme {
         SuccessState(
             characters = listOf(
-                Character(
+                CharacterModel(
                     id = 1,
                     name = "Homer Simpson",
                     occupation = "Inspector de Seguridad Nuclear",
@@ -343,28 +303,6 @@ private fun CharacterScreenSuccessPreview() {
                     status = "Alive",
                     portraitUrl = "https://cdn.thesimpsonsapi.com/500/character/1.webp",
                     phrases = listOf("D'oh!")
-                ),
-                Character(
-                    id = 2,
-                    name = "Marge Simpson",
-                    occupation = "Ama de casa",
-                    age = 36,
-                    gender = Gender.FEMALE,
-                    birthdate = null,
-                    status = "Alive",
-                    portraitUrl = "https://cdn.thesimpsonsapi.com/500/character/2.webp",
-                    phrases = listOf("Hmmm...")
-                ),
-                Character(
-                    id = 3,
-                    name = "Bart Simpson",
-                    occupation = "Estudiante",
-                    age = 10,
-                    gender = Gender.MALE,
-                    birthdate = null,
-                    status = "Alive",
-                    portraitUrl = "https://cdn.thesimpsonsapi.com/500/character/3.webp",
-                    phrases = listOf("Ay, caramba!")
                 )
             ),
             isLoadingMore = false,
