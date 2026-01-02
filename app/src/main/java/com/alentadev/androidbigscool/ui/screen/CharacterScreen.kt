@@ -31,6 +31,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -58,6 +60,7 @@ fun CharacterScreen(
     val viewModel: CharacterViewModel = viewModel(factory = viewModelFactory)
     val uiState = viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var filtersVisible by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         viewModel.uiEvent.collect { event ->
@@ -71,7 +74,11 @@ fun CharacterScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { SimpsonsToolbar() },
+        topBar = {
+            SimpsonsToolbar(
+                onSearchClick = { filtersVisible = !filtersVisible }
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         Box(
@@ -105,7 +112,9 @@ fun CharacterScreen(
                             } else {
                                 viewModel.retryLoadMore()
                             }
-                        }
+                        },
+                        filtersVisible = filtersVisible,
+                        onFiltersVisibilityChange = { filtersVisible = it }
                     )
                     else -> Text("No hay datos disponibles")
                 }
@@ -130,10 +139,42 @@ private fun SuccessState(
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
     errorMessage: String? = null,
-    onRetry: () -> Unit = {}
+    onRetry: () -> Unit = {},
+    filtersVisible: Boolean = true,
+    onFiltersVisibilityChange: (Boolean) -> Unit = {}
 ) {
     var selectedCharacter by remember { mutableStateOf<CharacterModel?>(null) }
     val listState = rememberLazyListState()
+
+    // Variable para trackear el último índice conocido
+    var lastKnownIndex by remember { mutableIntStateOf(0) }
+
+    // Detectar dirección del scroll
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.isScrollInProgress to listState.firstVisibleItemIndex
+        }.collect { (isScrolling, currentIndex) ->
+            if (!isScrolling) return@collect
+
+            // Detectar dirección comparando índices
+            when {
+                // Scrolling hacia abajo (índice aumenta)
+                currentIndex > lastKnownIndex && filtersVisible -> {
+                    onFiltersVisibilityChange(false)
+                }
+                // Scrolling hacia arriba (índice disminuye)
+                currentIndex < lastKnownIndex && !filtersVisible -> {
+                    onFiltersVisibilityChange(true)
+                }
+                // Si llegamos al top (índice 0), siempre mostrar
+                currentIndex == 0 && !filtersVisible -> {
+                    onFiltersVisibilityChange(true)
+                }
+            }
+
+            lastKnownIndex = currentIndex
+        }
+    }
 
     val filteredCharacters = remember(characters, searchQuery, selectedGender) {
         var result = characters
@@ -155,19 +196,29 @@ private fun SuccessState(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .animateContentSize(animationSpec = tween(300))
         ) {
-            AppSearchBar(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = "Buscar por nombre..."
-            )
+            // Filtros con animación de visibilidad
+            AnimatedVisibility(
+                visible = filtersVisible,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier.animateContentSize(animationSpec = tween(300))
+                ) {
+                    AppSearchBar(
+                        query = searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        placeholder = "Buscar por nombre..."
+                    )
 
-            GenderFilterChips(
-                selectedGender = selectedGender,
-                onGenderSelected = onGenderSelected
-            )
+                    GenderFilterChips(
+                        selectedGender = selectedGender,
+                        onGenderSelected = onGenderSelected
+                    )
+                }
+            }
 
             // Si hay personajes filtrados o hay error inicial, mostrar la lista
             if (filteredCharacters.isNotEmpty() || (errorMessage != null && searchQuery.isBlank() && selectedGender == null)) {
