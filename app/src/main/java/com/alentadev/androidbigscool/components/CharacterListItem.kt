@@ -63,7 +63,7 @@ fun CharacterListItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.colorScheme.surface,
             shadowElevation = 16.dp,
             shape = RoundedCornerShape(24.dp)
         ) {
